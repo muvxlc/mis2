@@ -1,37 +1,67 @@
-import { testExternalConnection } from '../../../utils/externalDb';
+import { requireRole } from '../../../utils/auth';
+import { testExternalConnection, validateExternalDbInput } from '../../../utils/externalDb';
+
+const SAFE_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EHOSTUNREACH',
+  'ECONNRESET',
+  'ER_ACCESS_DENIED_ERROR',
+  'ER_BAD_DB_ERROR',
+  '28P01',
+  '3D000',
+]);
 
 export default defineEventHandler(async (event) => {
+  await requireRole(event, ['superadmin', 'admin']);
+
   const body = await readBody(event);
-  
-  if (!body.host || !body.username || !body.password || !body.database) {
+  const password = typeof body?.password === 'string' ? body.password : '';
+
+  if (!password) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Missing required fields for testing connection',
     });
   }
 
+  let validated;
   try {
-    // Handle cases where type might be sent as an object from the UI
-    const dbType = typeof body.type === 'object' ? body.type.value : (body.type || 'mysql');
-    const password = body.password || '';
-    
-    console.log(`Testing connection to ${dbType} at ${body.host}:${body.port}`);
-    
-    const success = await testExternalConnection({
-      type: dbType,
-      host: body.host,
-      port: Number(body.port) || (dbType === 'postgres' ? 5432 : 3306),
-      username: body.username,
-      password: password,
-      database: body.database,
+    validated = validateExternalDbInput({
+      type: body?.type,
+      host: body?.host,
+      port: body?.port,
+      username: body?.username,
+      database: body?.database,
     });
-    console.log('Connection test successful');
-    return { success };
-  } catch (e: any) {
-    console.error('Connection test failed:', e.message);
+  } catch (err: unknown) {
     throw createError({
       statusCode: 400,
-      statusMessage: `Connection failed: ${e.message}`,
+      statusMessage: err instanceof Error ? err.message : 'Invalid database configuration',
+    });
+  }
+
+  try {
+    const success = await testExternalConnection({
+      type: validated.type,
+      host: validated.host,
+      port: validated.port,
+      username: validated.username,
+      password,
+      database: validated.database,
+    });
+    return { success };
+  } catch (e: unknown) {
+    console.error('[External DB] Connection test failed:', e);
+    const code =
+      e && typeof e === 'object' && 'code' in e && typeof (e as { code?: unknown }).code === 'string'
+        ? (e as { code: string }).code
+        : '';
+    const detail = SAFE_ERROR_CODES.has(code) ? ` (${code})` : '';
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Connection failed${detail}`,
     });
   }
 });

@@ -1,5 +1,9 @@
 // ThaID (DOPA) OIDC Utility
-export const getThaIDAuthUrl = () => {
+export const getThaIDAuthUrl = (state: string) => {
+  if (!state) {
+    throw new Error('OAuth state is required');
+  }
+
   const baseUrl = process.env.THAID_BASE_URL || 'https://imauth.bora.dopa.go.th/api/v2/oauth2/auth/';
   const clientId = process.env.THAID_CLIENT_ID;
   const redirectUri = process.env.THAID_REDIRECT_URI;
@@ -13,7 +17,7 @@ export const getThaIDAuthUrl = () => {
     client_id: clientId,
     redirect_uri: redirectUri,
     scope: process.env.THAID_SCOPE || 'openid pid name',
-    state: 'thaid_login' 
+    state,
   });
 
   return `${baseUrl}?${params.toString()}`;

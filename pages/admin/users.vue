@@ -3,7 +3,7 @@ const toast = useToast();
 
 const { data: users, refresh, error: usersError } = await useAsyncData('admin_users_list', () => $fetch('/api/admin/users'));
 const { data: rolesData } = await useAsyncData('roles_list', () => $fetch('/api/admin/roles'));
-const { data: agenciesData } = await useAsyncData('agencies_list', () => $fetch('/api/master/agencies'));
+const { data: agenciesData } = await useAsyncData('agencies_list', () => $fetch('/api/admin/agencies'));
 
 const isEditing = ref(false);
 const loading = ref(false);

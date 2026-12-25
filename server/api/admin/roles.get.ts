@@ -1,17 +1,14 @@
 import { db } from '../../utils/db';
 import { roles } from '../../database/schema';
-import { verifyToken } from '../../utils/auth';
+import { requireRole } from '../../utils/auth';
 
 export default defineEventHandler(async (event) => {
-  const token = getCookie(event, 'token');
-  const payload = await verifyToken(token || '');
-  
-  console.log('[DEBUG] Roles API Payload:', payload);
+  const actor = await requireRole(event, ['superadmin', 'admin']);
+  const allRoles = await db.select().from(roles);
 
-  if (!payload || (payload.role !== 'superadmin' && payload.role !== 'admin')) {
-    console.log('[DEBUG] Roles API Access Denied. Role:', payload?.role);
-    throw createError({ statusCode: 403, statusMessage: 'Forbidden' });
+  if (actor.role !== 'superadmin') {
+    return allRoles.filter((role) => role.name !== 'superadmin');
   }
 
-  return await db.select().from(roles);
+  return allRoles;
 });

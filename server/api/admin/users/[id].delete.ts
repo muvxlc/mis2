@@ -1,22 +1,36 @@
-import { db } from '../../../utils/db';
-import { users } from '../../../database/schema';
 import { eq } from 'drizzle-orm';
-import { verifyToken } from '../../../utils/auth';
+import { db } from '../../../utils/db';
+import { users, roles } from '../../../database/schema';
+import { requireRole } from '../../../utils/auth';
 
 export default defineEventHandler(async (event) => {
-  const token = getCookie(event, 'token');
-  const payload = await verifyToken(token || '');
-  
-  if (!payload || (payload.role !== 'superadmin' && payload.role !== 'admin')) {
-    throw createError({ statusCode: 403, statusMessage: 'Forbidden' });
-  }
+  const actor = await requireRole(event, ['superadmin', 'admin']);
 
   const id = Number(getRouterParam(event, 'id'));
-  if (!id) throw createError({ statusCode: 400, statusMessage: 'ID is required' });
+  if (!Number.isInteger(id) || id <= 0) {
+    throw createError({ statusCode: 400, statusMessage: 'ID is required' });
+  }
 
-  // Prevent self-deletion
-  if (id === Number(payload.id)) {
+  if (id === actor.id) {
     throw createError({ statusCode: 400, statusMessage: 'Cannot delete yourself' });
+  }
+
+  const [existing] = await db
+    .select({
+      id: users.id,
+      roleName: roles.name,
+    })
+    .from(users)
+    .leftJoin(roles, eq(users.roleId, roles.id))
+    .where(eq(users.id, id))
+    .limit(1);
+
+  if (!existing) {
+    throw createError({ statusCode: 404, statusMessage: 'User not found' });
+  }
+
+  if (existing.roleName === 'superadmin' && actor.role !== 'superadmin') {
+    throw createError({ statusCode: 403, statusMessage: 'Forbidden' });
   }
 
   await db.delete(users).where(eq(users.id, id));

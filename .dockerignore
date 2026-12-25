@@ -44,9 +44,17 @@ coverage
 # Docker
 Dockerfile
 docker-compose.yml
+compose.komodo.yaml
+deploy.sh
+DOCKER.md
 .dockerignore
 nginx.conf
 nginx-ssl/
+
+# Tests & Misc
+tests/
+vitest.config.ts
+a.html
 
 # Skills & Agents
 .agents

@@ -1,0 +1,125 @@
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: mis-mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${MYSQL_DATABASE:-mis_db}
+      MARIADB_USER: ${MYSQL_USER:-mis_user}
+      MARIADB_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
+    volumes:
+      - mis_mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - mis-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: mis-redis
+    restart: unless-stopped
+    command:
+      [
+        "sh",
+        "-c",
+        "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\" --maxmemory 256mb --maxmemory-policy allkeys-lru",
+      ]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    volumes:
+      - mis_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - mis-network
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    restart: "no"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: mysql://${MYSQL_USER:-mis_user}:${MYSQL_PASSWORD}@mariadb:3306/${MYSQL_DATABASE:-mis_db}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      ADMIN_FULL_NAME: ${ADMIN_FULL_NAME:-Super Admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@bangkhan.com}
+    networks:
+      - mis-network
+
+  app:
+    build:
+      context: .
+      target: runner
+    container_name: mis-app
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      DATABASE_URL: mysql://${MYSQL_USER:-mis_user}:${MYSQL_PASSWORD}@mariadb:3306/${MYSQL_DATABASE:-mis_db}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      EXTERNAL_DB_ENCRYPTION_KEY: ${EXTERNAL_DB_ENCRYPTION_KEY:?set EXTERNAL_DB_ENCRYPTION_KEY}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      NUXT_GEMINI_API_KEY: ${NUXT_GEMINI_API_KEY:-}
+      THAID_CLIENT_ID: ${THAID_CLIENT_ID:-}
+      THAID_CLIENT_SECRET: ${THAID_CLIENT_SECRET:-}
+      THAID_REDIRECT_URI: ${THAID_REDIRECT_URI:-https://mis.bangkhan.com/api/auth/thaid/callback}
+      THAID_SCOPE: ${THAID_SCOPE:-openid pid name}
+    ports:
+      - "${BIND_IP:-0.0.0.0}:${APP_PORT:-3000}:3000"
+    volumes:
+      - mis_public_uploads:/app/public/uploads
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - mis-network
+
+volumes:
+  mis_mariadb_data:
+    driver: local
+  mis_redis_data:
+    driver: local
+  mis_public_uploads:
+    driver: local
+
+networks:
+  mis-network:
+    driver: bridge

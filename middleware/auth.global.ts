@@ -1,17 +1,19 @@
-export default defineNuxtRouteMiddleware(async (to, from) => {
+export default defineNuxtRouteMiddleware(async (to) => {
   const { user, fetchUser } = useUser();
 
-  // If on server and state is empty, fetch. 
-  // We don't need fetchUser in plugins if middleware handles it.
   if (import.meta.server && !user.value) {
     await fetchUser();
   }
-  
+
   if (!user.value && to.path !== '/login') {
     return navigateTo('/login');
   }
-  
+
   if (user.value && to.path === '/login') {
+    return navigateTo('/');
+  }
+
+  if (to.path.startsWith('/admin') && !['superadmin', 'admin'].includes(user.value?.role)) {
     return navigateTo('/');
   }
 });

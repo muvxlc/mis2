@@ -9,8 +9,8 @@ function getDbConfig() {
     const url = new URL(process.env.DATABASE_URL);
     return {
       host: url.hostname,
-      user: url.username,
-      password: url.password,
+      user: decodeURIComponent(url.username),
+      password: decodeURIComponent(url.password),
       database: url.pathname.replace(/^\//, ''),
       port: Number(url.port) || 3306,
     };

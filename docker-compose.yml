@@ -10,7 +10,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:-mis_user}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-mis_password}
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mariadb_data:/var/lib/mysql
       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
@@ -28,18 +28,20 @@ services:
     image: redis:7-alpine
     container_name: mis-redis
     restart: unless-stopped
-    command: >
-      redis-server 
-      --appendonly yes 
-      --requirepass ${REDIS_PASSWORD:-redispassword}
-      --maxmemory 256mb
-      --maxmemory-policy allkeys-lru
+    command:
+      [
+        "sh",
+        "-c",
+        "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\" --maxmemory 256mb --maxmemory-policy allkeys-lru",
+      ]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redispassword}
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -52,6 +54,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: runner
     container_name: mis-app
     restart: unless-stopped
     depends_on:
@@ -62,25 +65,30 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      # Database
       DATABASE_URL: mysql://${MYSQL_USER:-mis_user}:${MYSQL_PASSWORD:-mis_password}@mariadb:3306/${MYSQL_DATABASE:-mis_db}
-      # Redis
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redispassword}
-      # JWT
       JWT_SECRET: ${JWT_SECRET}
-      # ThaiID OAuth
-      THAID_CLIENT_ID: ${THAID_CLIENT_ID}
-      THAID_CLIENT_SECRET: ${THAID_CLIENT_SECRET}
+      EXTERNAL_DB_ENCRYPTION_KEY: ${EXTERNAL_DB_ENCRYPTION_KEY}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      NUXT_GEMINI_API_KEY: ${NUXT_GEMINI_API_KEY:-}
+      THAID_CLIENT_ID: ${THAID_CLIENT_ID:-}
+      THAID_CLIENT_SECRET: ${THAID_CLIENT_SECRET:-}
       THAID_REDIRECT_URI: ${THAID_CALLBACK_URL:-${THAID_REDIRECT_URI:-http://localhost:3000/api/auth/thaid/callback}}
       THAID_SCOPE: ${THAID_SCOPE:-openid pid name}
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "${BIND_IP:-127.0.0.1}:${APP_PORT:-3000}:3000"
     volumes:
       - public_uploads:/app/public/uploads
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -90,6 +98,8 @@ services:
 
   # Nuxt App (Development with Hot Reload)
   dev:
+    profiles:
+      - dev
     image: node:22-alpine
     container_name: mis-app-dev
     working_dir: /app
@@ -101,22 +111,21 @@ services:
     environment:
       NODE_ENV: development
       PORT: 3000
-      WATCHPACK_POLLING: "true" # Important for Docker on Windows/Mac
-      # Database
+      WATCHPACK_POLLING: "true"
       DATABASE_URL: mysql://${MYSQL_USER:-mis_user}:${MYSQL_PASSWORD:-mis_password}@mariadb:3306/${MYSQL_DATABASE:-mis_db}
-      # Redis
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-redispassword}
-      # JWT
       JWT_SECRET: ${JWT_SECRET}
-      # ThaiID OAuth
-      THAID_CLIENT_ID: ${THAID_CLIENT_ID}
-      THAID_CLIENT_SECRET: ${THAID_CLIENT_SECRET}
+      EXTERNAL_DB_ENCRYPTION_KEY: ${EXTERNAL_DB_ENCRYPTION_KEY:-}
+      COOKIE_SECURE: "false"
+      NUXT_GEMINI_API_KEY: ${NUXT_GEMINI_API_KEY:-}
+      THAID_CLIENT_ID: ${THAID_CLIENT_ID:-}
+      THAID_CLIENT_SECRET: ${THAID_CLIENT_SECRET:-}
       THAID_REDIRECT_URI: ${THAID_CALLBACK_URL:-${THAID_REDIRECT_URI:-http://localhost:3000/api/auth/thaid/callback}}
       THAID_SCOPE: ${THAID_SCOPE:-openid pid name}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - .:/app
       - /app/node_modules

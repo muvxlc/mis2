@@ -50,13 +50,13 @@ const navigation = computed(() => [
             { label: 'Ecommerce', icon: 'i-heroicons-shopping-cart', to: '#' },
             { label: 'Email', icon: 'i-heroicons-envelope', to: '#' },
             { label: 'Chat', icon: 'i-heroicons-chat-bubble-left-right', to: '#' },
-            { label: 'Users', icon: 'i-heroicons-users', to: '/admin/users', show: () => !!user.value },
+            { label: 'Users', icon: 'i-heroicons-users', to: '/admin/users', show: () => ['superadmin', 'admin'].includes(user.value?.role) },
         ]
     },
     {
         group: 'Settings',
         items: [
-            { label: 'HOSxP Database', icon: 'i-heroicons-circle-stack', to: '/admin/external-db', show: () => !!user.value },
+            { label: 'HOSxP Database', icon: 'i-heroicons-circle-stack', to: '/admin/external-db', show: () => ['superadmin', 'admin'].includes(user.value?.role) },
             { label: 'General Settings', icon: 'i-heroicons-cog-6-tooth', to: '#' },
         ]
     }
@@ -91,14 +91,15 @@ const toggleSidebar = () => {
                     <div class="p-8 text-center border-b border-gray-100 dark:border-gray-800">
                         <div class="relative inline-block">
                             <UAvatar 
-                                :src="user?.avatar || 'https://github.com/benjamincanac.png'" 
+                                :src="user?.avatar || undefined" 
+                                :alt="user?.fullName || user?.username || 'User'"
                                 size="xl" 
                                 class="ring-4 ring-[#f5f7fb] dark:ring-gray-800"
                             />
                             <span class="absolute top-0 right-0 bg-[#ba895d] text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold uppercase">New</span>
                         </div>
-                        <h3 class="mt-4 font-bold text-lg">{{ user?.fullName || 'Emay Walter' }}</h3>
-                        <p class="text-xs text-gray-400 uppercase tracking-wider mt-1">{{ user?.agency || 'Human Resources Department' }}</p>
+                        <h3 class="mt-4 font-bold text-lg">{{ user?.fullName || user?.username || 'User' }}</h3>
+                        <p class="text-xs text-gray-400 uppercase tracking-wider mt-1">{{ user?.agency || user?.role || '' }}</p>
                         
                         <div class="flex justify-center gap-8 mt-6">
                             <div>

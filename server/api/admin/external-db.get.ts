@@ -1,20 +1,34 @@
+import { desc } from 'drizzle-orm';
 import { db } from '../../utils/db';
 import { externalDatabases } from '../../database/schema';
-import { desc } from 'drizzle-orm';
+import { requireRole } from '../../utils/auth';
 
 export default defineEventHandler(async (event) => {
-  // Check admin role (middleware should handle this, but double check is good)
-  // For now assuming global middleware handles auth
-  
+  await requireRole(event, ['superadmin', 'admin']);
+
   try {
-    const list = await db.select().from(externalDatabases).orderBy(desc(externalDatabases.createdAt));
-    
-    // Don't send passwords back in full, or at least mask them
-    return list.map(item => ({
+    const list = await db
+      .select({
+        id: externalDatabases.id,
+        name: externalDatabases.name,
+        type: externalDatabases.type,
+        host: externalDatabases.host,
+        port: externalDatabases.port,
+        username: externalDatabases.username,
+        database: externalDatabases.database,
+        isActive: externalDatabases.isActive,
+        createdAt: externalDatabases.createdAt,
+        updatedAt: externalDatabases.updatedAt,
+      })
+      .from(externalDatabases)
+      .orderBy(desc(externalDatabases.createdAt));
+
+    return list.map((item) => ({
       ...item,
-      password: '••••••••'
+      password: '••••••••',
     }));
-  } catch (e: any) {
+  } catch (e: unknown) {
+    console.error('[External DB] Fetch error:', e);
     throw createError({
       statusCode: 500,
       statusMessage: 'Failed to fetch external databases',

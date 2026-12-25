@@ -19,14 +19,10 @@ const { data: response, refresh, status } = await useAsyncData('waiting_stats', 
         startDate: startDate.value, 
         endDate: endDate.value,
         startTime: startTime.value,
-        endTime: endTime.value,
-        excludeWeekends: excludeWeekends.value,
-        excludeAppointed: excludeAppointed.value,
-        excludeLab: excludeLab.value,
-        excludeXray: excludeXray.value
+        endTime: endTime.value
     }
 }), {
-    watch: [startDate, endDate, startTime, endTime, excludeWeekends, excludeAppointed, excludeLab, excludeXray]
+    watch: [startDate, endDate, startTime, endTime]
 });
 
 const rawVisits = computed(() => response.value?.visits || []);
