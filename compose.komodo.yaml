@@ -65,6 +65,7 @@ services:
       context: .
       target: runner
     container_name: mis-app
+    init: true
     restart: unless-stopped
     depends_on:
       mariadb:
