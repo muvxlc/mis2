@@ -86,8 +86,6 @@ export function filterVisits(visits: PatientVisit[], filters: WaitingFilters): P
  */
 export function calculateStats(list: PatientVisit[], defaultDeptName = 'จุดซักประวัติผู้ป่วยนอก') {
   const total_patients = list.length;
-  const uniqueDates = new Set(list.map(v => v.vstdate));
-  const day_cc = Math.max(1, uniqueDates.size);
 
   if (total_patients === 0) {
     return {
@@ -114,29 +112,26 @@ export function calculateStats(list: PatientVisit[], defaultDeptName = 'จุ�
   }
 
   // 1. รอซักประวัติ
-  const sum_wait_screen = list.reduce((acc, v) => acc + (v.wait_screen_m || 0), 0);
   const valid_wait_screen = list.filter(v => v.wait_screen_m !== null);
   const avg_wait_screen = valid_wait_screen.length > 0 ? (valid_wait_screen.reduce((acc, v) => acc + (v.wait_screen_m || 0), 0) / valid_wait_screen.length) : 0;
-  const wait_screen_cc = avg_wait_screen > 0 ? Math.round((sum_wait_screen / day_cc) / avg_wait_screen) : 0;
+  const wait_screen_cc = Math.round(avg_wait_screen);
 
   // 2. ซักประวัติ
   const screen_cc = Math.round(list.reduce((acc, v) => acc + parseFloat(String(v.screen_m || 0)), 0) / total_patients);
 
   // 3. รอตรวจ
-  const sum_wait_doctor = list.reduce((acc, v) => acc + (v.wait_doctor_m || 0), 0);
   const valid_wait_doctor = list.filter(v => v.wait_doctor_m > 0);
   const avg_wait_doctor = valid_wait_doctor.length > 0 ? (valid_wait_doctor.reduce((acc, v) => acc + v.wait_doctor_m, 0) / valid_wait_doctor.length) : 0;
-  const wait_doctor = avg_wait_doctor > 0 ? Math.round((sum_wait_doctor / day_cc) / avg_wait_doctor) : 0;
+  const wait_doctor = Math.round(avg_wait_doctor);
 
   // 4. แพทย์ตรวจ
   const valid_doctor = list.filter(v => parseFloat(String(v.doctor_m || 0)) > 0);
   const doctor_cc = valid_doctor.length > 0 ? Math.round(valid_doctor.reduce((acc, v) => acc + parseFloat(String(v.doctor_m)), 0) / valid_doctor.length) : 0;
 
   // 5. รอรับยา
-  const sum_wait_rx = list.reduce((acc, v) => acc + (v.wait_drug_m || 0), 0);
   const valid_wait_rx = list.filter(v => v.wait_drug_m > 0);
   const avg_wait_rx = valid_wait_rx.length > 0 ? (valid_wait_rx.reduce((acc, v) => acc + v.wait_drug_m, 0) / valid_wait_rx.length) : 0;
-  const wait_drug_cc = avg_wait_rx > 0 ? Math.round((sum_wait_rx / day_cc) / avg_wait_rx) : 0;
+  const wait_drug_cc = Math.round(avg_wait_rx);
 
   // ผลรวมขั้นตอนเฉลี่ย
   const total_wait = wait_screen_cc + screen_cc + wait_doctor + doctor_cc + wait_drug_cc;

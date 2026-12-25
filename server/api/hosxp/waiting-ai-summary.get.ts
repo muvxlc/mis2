@@ -92,29 +92,25 @@ export default defineEventHandler(async (event) => {
         departmentname,
         COUNT(DISTINCT o.vstdate) AS day_cc,
         COUNT(DISTINCT o.vn) AS visit_cc,
-        ROUND(
-          (SUM(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime)) / COUNT(DISTINCT o.vstdate))
-          / AVG(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime))
-        , 0) AS wait_screen_cc,
-        ROUND(AVG(t2.service_time_second / 60), 0) AS screen_cc,
-        ROUND(
-          (SUM(IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0)) / COUNT(DISTINCT o.vstdate))
-          / AVG(IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), NULL))
-        , 0) AS wait_doctor,
-        ROUND(AVG(IFNULL(t3.service_time_second / 60, NULL)), 0) AS doctor_cc,
-        ROUND(
-          (SUM(IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)) / COUNT(DISTINCT o.vstdate))
-          / AVG(IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), NULL))
-        , 0) AS wait_drug_cc,
-        (
-          ROUND((SUM(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime)) / COUNT(DISTINCT o.vstdate)) / AVG(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime)), 0) +
-          ROUND(AVG(t2.service_time_second / 60), 0) +
-          ROUND((SUM(IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0)) / COUNT(DISTINCT o.vstdate)) / AVG(IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), NULL)), 0) +
-          ROUND(AVG(IFNULL(t3.service_time_second / 60, NULL)), 0) +
-          ROUND((SUM(IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)) / COUNT(DISTINCT o.vstdate)) / AVG(IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), NULL)), 0)
-        ) AS total_wait,
-        MIN(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime) + (t2.service_time_second / 60) + IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0) + IFNULL(t3.service_time_second / 60, 0) + IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)) AS m_min_total,
-        MAX(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime) + (t2.service_time_second / 60) + IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0) + IFNULL(t3.service_time_second / 60, 0) + IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)) AS m_max_total
+        ROUND(IFNULL(AVG(LEAST(480, GREATEST(0, TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime)))), 0), 0) AS wait_screen_cc,
+        ROUND(IFNULL(AVG(LEAST(480, GREATEST(0, t2.service_time_second / 60))), 0), 0) AS screen_cc,
+        ROUND(IFNULL(AVG(CASE WHEN TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime) > 0 THEN LEAST(480, TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime)) ELSE NULL END), 0), 0) AS wait_doctor,
+        ROUND(IFNULL(AVG(CASE WHEN t3.service_time_second > 0 THEN LEAST(480, t3.service_time_second / 60) ELSE NULL END), 0), 0) AS doctor_cc,
+        ROUND(IFNULL(AVG(CASE WHEN TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime) > 0 THEN LEAST(480, TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime)) ELSE NULL END), 0), 0) AS wait_drug_cc,
+        MIN(
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime), 0))) +
+          LEAST(480, GREATEST(0, IFNULL(t2.service_time_second / 60, 0))) +
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0))) +
+          LEAST(480, GREATEST(0, IFNULL(t3.service_time_second / 60, 0))) +
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)))
+        ) AS m_min_total,
+        MAX(
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime), 0))) +
+          LEAST(480, GREATEST(0, IFNULL(t2.service_time_second / 60, 0))) +
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0))) +
+          LEAST(480, GREATEST(0, IFNULL(t3.service_time_second / 60, 0))) +
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)))
+        ) AS m_max_total
       FROM (
         SELECT
           o.vn,
@@ -163,11 +159,11 @@ export default defineEventHandler(async (event) => {
     const [kpiStats] = (await hosxp.extDb.execute(sql`
       SELECT
         SUM(CASE WHEN (
-          TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime) +
-          (t2.service_time_second / 60) +
-          IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0) +
-          IFNULL(t3.service_time_second / 60, 0) +
-          IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t1.service_end_datetime, t2.service_begin_datetime), 0))) +
+          LEAST(480, GREATEST(0, IFNULL(t2.service_time_second / 60, 0))) +
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t2.service_end_datetime, t3.service_begin_datetime), 0))) +
+          LEAST(480, GREATEST(0, IFNULL(t3.service_time_second / 60, 0))) +
+          LEAST(480, GREATEST(0, IFNULL(TIMESTAMPDIFF(MINUTE, t3.service_end_datetime, rx.rx_dispenser_datetime), 0)))
         ) <= 60 THEN 1 ELSE 0 END) AS kpi_pass_count
       FROM (
         SELECT o.vn
@@ -186,6 +182,12 @@ export default defineEventHandler(async (event) => {
       WHERE t2.service_begin_datetime >= t1.service_end_datetime
     `)) as unknown as [Array<{ kpi_pass_count?: number | string }>];
 
+    const totalWait =
+      Number(row.wait_screen_cc || 0) +
+      Number(row.screen_cc || 0) +
+      Number(row.wait_doctor || 0) +
+      Number(row.doctor_cc || 0) +
+      Number(row.wait_drug_cc || 0);
     const totalPatients = Number(row.visit_cc || 0);
     const realKpiPassCount = Number(kpiStats?.[0]?.kpi_pass_count || 0);
     const kpiPassRate = totalPatients > 0 ? Math.round((realKpiPassCount / totalPatients) * 100) : 0;
@@ -195,7 +197,7 @@ export default defineEventHandler(async (event) => {
 
 สถิติภาพรวม (คำนวณตามเกณฑ์การกรองที่เลือก):
 - จำนวนผู้รับบริการสะสมจริงทั้งหมด: ${totalPatients} ราย
-- เวลาบริการรวมเฉลี่ย 5 ขั้นตอนหลัก: ${String(row.total_wait)} นาที
+- เวลาบริการรวมเฉลี่ย 5 ขั้นตอนหลัก: ${totalWait} นาที
 - เคสที่เสร็จเร็วที่สุด (Min): ${String(row.m_min_total)} นาที
 - เคสที่ช้าที่สุด (Max): ${String(row.m_max_total)} นาที
 - เปอร์เซ็นต์คนไข้ที่ได้รับการรักษาเสร็จสิ้นภายใน 60 นาที (KPI Pass Rate): ${kpiPassRate}% (จากเป้าหมาย SLA 80%)
